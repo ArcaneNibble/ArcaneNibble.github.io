@@ -15,6 +15,8 @@
     --txt-color: #eee;
     --link-nonvisited: #C4C8F0;
     --link-visited: #E4D0F4;
+    
+    --quotes: #79C4BF;
 }
 @media (prefers-color-scheme: light) {
     :root {
@@ -186,6 +188,13 @@ main .md_content h5,
 main .md_content h6 {
     font-size: 1rem;
     line-height: 1.3em;
+}
+
+main .md_content blockquote {
+    border-radius: 0.2rem;
+    border-inline-start: 0.25rem solid var(--quotes);
+    padding-inline-start: 0.5rem;
+    background-color: var(--bg-color-2);
 }
 
 main .aside_q,
