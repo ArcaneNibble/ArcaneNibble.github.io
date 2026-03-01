@@ -1,7 +1,6 @@
 Title: Hardware hotplug events on Linux, the gory details
-Date: 2026-01-01
+Date: 2026-03-01
 Summary: Maybe the code shouldn't be the _only_ documentation?
-Status: draft
 
 tl;dr go [here](#format)
 
@@ -399,22 +398,22 @@ And… that's it! At this point, `recv`, `recvmsg`, and similar syscalls can be 
 
 ## Kernel event messages
 
-Messages from the kernel consist of a list of null-terminated strings. The following is an example:
+Messages from the kernel consist of a list of null-terminated strings. The following is an example (there are no newlines in the message, but they have been added for readability):
 
 ```text
-add@/devices/pci0000:00/0000:00:08.1/0000:04:00.3/dwc3.1.auto/xhci-hcd.2.auto/usb4/4-1/4-1.4
-ACTION=add
-DEVPATH=/devices/pci0000:00/0000:00:08.1/0000:04:00.3/dwc3.1.auto/xhci-hcd.2.auto/usb4/4-1/4-1.4
-SUBSYSTEM=usb
-MAJOR=189
-MINOR=386
-DEVNAME=bus/usb/004/003
-DEVTYPE=usb_device
-PRODUCT=b95/1790/200
-TYPE=0/0/0
-BUSNUM=004
-DEVNUM=003
-SEQNUM=7176
+add@/devices/pci0000:00/0000:00:08.1/0000:04:00.3/dwc3.1.auto/xhci-hcd.2.auto/usb4/4-1/4-1.4␀
+ACTION=add␀
+DEVPATH=/devices/pci0000:00/0000:00:08.1/0000:04:00.3/dwc3.1.auto/xhci-hcd.2.auto/usb4/4-1/4-1.4␀
+SUBSYSTEM=usb␀
+MAJOR=189␀
+MINOR=386␀
+DEVNAME=bus/usb/004/003␀
+DEVTYPE=usb_device␀
+PRODUCT=b95/1790/200␀
+TYPE=0/0/0␀
+BUSNUM=004␀
+DEVNUM=003␀
+SEQNUM=7176␀
 ```
 
 The first line consists of an "action", `@`, and a device path under `sysfs` (i.e. normally at `/sys/devices/pci…`). The rest of the lines contain key-value pairs that depend on the individual drivers and subsystems in the kernel. udev is then expected to match this information with rules it knows about in order to set up the new device.
