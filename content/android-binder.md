@@ -1,7 +1,6 @@
 Title: Demystifying systems programming: Linux (Android) binder driver
-Date: 2026-05-01
+Date: 2026-05-11
 Summary: Is "different from UNIX" all that bad?
-Status: draft
 
 # Introduction
 
@@ -9,7 +8,7 @@ _Binder_ is an <abbr title="Inter-process communication">IPC</abbr> mechanism pr
 
 Linux already has a ton of IPC mechanisms, such as [pipes](https://man7.org/linux/man-pages/man2/pipe.2.html), [FIFOs](https://man7.org/linux/man-pages/man3/mkfifo.3.html) (also called "named pipes"), [sockets](https://man7.org/linux/man-pages/man2/socket.2.html) (networking and networking-adjacent protocols), [System V IPC](https://man7.org/linux/man-pages/man7/svipc.7.html), POSIX IPC (an updated System V IPC), and shared memory. However, binder is… different from all of them. As is typical, I feel it's important to experiment with and understand what these differences _are_.
 
-This investigation was started because I noticed that, beyond "standard" IPC mechanisms, all of the current major platforms also have their own "special" IPC mechanisms, all somehow slightly different. Linux desktop has [D-Bus](https://en.wikipedia.org/wiki/D-Bus), Windows has [COM](https://en.wikipedia.org/wiki/Component_Object_Model), macOS has [XPC](https://developer.apple.com/documentation/xpc), and Android has binder. Is a Grand Unified Theory of IPC possible? Or is this situation inevitable?
+This investigation was started because I noticed that, beyond "standard" IPC mechanisms, all of the current major platforms also have their own "special" IPC mechanisms, all somehow slightly different. Linux desktop has [D-Bus](https://en.wikipedia.org/wiki/D-Bus), Windows has [COM](https://en.wikipedia.org/wiki/Component_Object_Model), macOS has [XPC](https://developer.apple.com/documentation/xpc), and Android has binder. How are these similar or different? Is a Grand Unified Theory of IPC possible? Or is this situation inevitable?
 
 Binder is a rather "opinionated" mechanism designed for efficient _remote procedure calls_ between different processes (on the same computer). These procedures are invoked on "objects" (in the [object-oriented programming](https://en.wikipedia.org/wiki/Object-oriented_programming) sense) which binder thus knows about and helps reference-count. It can be compared with "[distributed object](https://en.wikipedia.org/wiki/Distributed_object)" frameworks which were popular in the '90s and '00s, except that binder specifically only works on a single computer and doesn't work across a network. This means that binder can have unique features such as immediately switching to and running the recipient thread (rather than waiting for the OS to eventually get around to scheduling it).
 
@@ -143,7 +142,7 @@ As explained in the kernel documentation, binder devices can be deleted using co
 
 # Understanding Linux ioctls and UAPI headers
 
-[`ioctl`](https://man7.org/linux/man-pages/man2/ioctl.2.html) is a system call for performing driver-specific operations on a file. This… isn't exactly well-defined, and different drivers can use this to do wildly different things. For example, one of the earliest uses of `ioctl` was to [control terminals, pseudoterminals, and serial ports](https://man7.org/linux/man-pages/man4/tty_ioctl.4.html). Many Linux hardware driver APIs, such as for USB or 3D graphics, use `ioctl` to submit requests. In our case, binder uses `ioctl` to do basically everything (instead of, for example, adding new dedicated system calls).
+[`ioctl`](https://man7.org/linux/man-pages/man2/ioctl.2.html) is a system call for performing driver-specific operations on a file. This… isn't exactly well-defined, and different drivers can use this to do wildly different things. For example, one of the earliest uses of `ioctl` was to [control terminals, pseudoterminals, and serial ports](https://man7.org/linux/man-pages/man4/tty_ioctl.4.html). Many Linux hardware driver APIs, such as for USB or 3D graphics, use `ioctl` to submit requests. In our case, binder uses `ioctl` to do basically everything (instead of, for example, using `read`/`write` or adding new dedicated system calls).
 
 `ioctl` requests contain a command (which is a number) and optionally a pointer to some more data. Although this command can be any number, Linux has [a convention](https://docs.kernel.org/driver-api/ioctl.html) to help organize the numbers being used. This convention breaks the number up into a subsystem (called `type`), a command (called `nr`), the size of the additional data, and the expected direction that data will be transferred.
 
@@ -262,7 +261,7 @@ The driver will only allow one program to do this.
 
 # Becoming a server
 
-When making a RPC, binder [refers to](https://source.android.com/docs/core/architecture/ipc/binder-overview) the process making the call as the _client_ and the process handling the call as the _server_. These client and server roles change if the (initial) server goes on to make a further RPC, called a [nested transaction](https://source.android.com/docs/core/architecture/ipc/binder-threading#nested). The initial server can even make a RPC back to the initial client. Contrast this with a "networking" architecture (e.g. HTTP) where "server" and "client" are much more clearly distinct.
+When making a RPC, binder [refers to](https://source.android.com/docs/core/architecture/ipc/binder-overview) the process making the call as the _client_ and the process handling the call as the _server_. These client and server roles change if the (initial) server goes on to make a further RPC, called a [nested transaction](https://source.android.com/docs/core/architecture/ipc/binder-threading#nested). The initial server can even make a RPC back to the initial client. Contrast this with a "networking" architecture (e.g. HTTP) where "server" and "client" are much more clearly distinct roles at a process level rather than at a transaction level.
 
 For our simple demonstration, we will make one program that only ever acts as a server and a second program that makes one request (acting as a client) and then exits. This wouldn't work properly in the general case for something like Android, but it is enough to explore the principles.
 
@@ -518,7 +517,7 @@ Notice that the buffer returned from the kernel is always within the `mmap`ed me
 
 In addition to just transferring bytes, binder allows transferring structured data. The list of offsets of this structured data within the buffer to be transferred is passed in the `offsets` field of the `binder_transaction_data` struct. Each piece of structured data starts with a `binder_object_header` which contains a 32-bit integer.
 
-A "binder" object is the "objects on which methods can be invoked" that the binder driver keeps track of. When sending a "binder" object to another process, the binder driver maps it to a "handle" object. This can be sent to further processes (updating reference counts), but it is turned back into a "binder" object when sent to the process it originated from.
+A "binder" object is the "objects on which methods can be invoked" that the binder driver keeps track of. When sending a "binder" object to another process, the binder driver maps it to a "handle" object. This can be sent to further processes (updating reference counts), but it is turned back into a "binder" object when sent to the process it originated from. In the original process, a "binder" object is a pointer-sized value. In other processes, "handles" are 32-bit numbers.
 
 It is also possible to send either a file descriptor or an array of file descriptors. This clones the file descriptor into the recipient process, similar to sending `SCM_RIGHTS` over a unix domain socket.
 
